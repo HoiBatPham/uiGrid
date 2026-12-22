@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use egui::{Color32, Key, Pos2, Response, Ui, Vec2, WidgetInfo, WidgetType};
+use egui::{Color32, Key, Pos2, Response, Role, Ui, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
 use serde_json::Value;
 use ui_grid_core::{
@@ -397,7 +397,7 @@ fn icon_button_labeled(
     active: bool,
 ) -> Response {
     let response = icon_button(ui, icon, theme, color, active);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
     response.on_hover_text(label)
 }
 
@@ -1545,7 +1545,7 @@ impl EguiGrid {
             .corner_radius(theme.radius)
             .show(ui, |ui| {
                 if options.enable_pagination {
-                    egui::Panel::bottom(ui.id().with("grid_pagination"))
+                    egui::Panel::bottom(ui.scope_id().with("grid_pagination"))
                         .exact_size(36.0)
                         .show(ui, |ui| {
                             self.draw_pagination(ui, options, total_items, theme);
@@ -2141,8 +2141,8 @@ impl EguiGrid {
         // path never fires. Re-read the resize-handle response under
         // the *correct* id and route to our existing `auto_fit_column`.
         let table_state_id = match id_salt {
-            Some(salt) => ui.id().with(egui::Id::new(salt)),
-            None => ui.id().with(egui::Id::new("__table_state")),
+            Some(salt) => ui.scope_id().with(egui::IdSalt::new(salt)),
+            None => ui.scope_id().with(egui::IdSalt::new("__table_state")),
         };
         let mut auto_fit_index: Option<usize> = None;
         for (i, _) in columns.iter().enumerate() {
@@ -2437,7 +2437,7 @@ impl EguiGrid {
         }
 
         if vscroll {
-            Some(body_output.state.offset.y)
+            Some(body_output.state.clamped_offset().y)
         } else {
             None
         }
@@ -2576,7 +2576,7 @@ impl EguiGrid {
                     header_row_rect.max.y,
                 ),
             );
-            let drag_id = ui.id().with(("header_drag", &column.name));
+            let drag_id = ui.scope_id().with(("header_drag", &column.name));
             let dnd_response = ui
                 .scope_builder(egui::UiBuilder::new().max_rect(drag_rect), |ui| {
                     ui.dnd_drag_source(drag_id, column.name.clone(), |ui| {
@@ -2817,9 +2817,8 @@ impl EguiGrid {
                     .inner
                 })
                 .inner;
-            label_response.widget_info(|| {
-                WidgetInfo::labeled(WidgetType::Label, ui.is_enabled(), &label_text)
-            });
+            label_response
+                .widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &label_text));
 
             HeaderRowLayout {
                 label_id: label_response.id,
@@ -2966,7 +2965,7 @@ impl EguiGrid {
                 enabled: select_all_enabled,
                 is_header: true,
             };
-            let response_id = ui.id().with("selection_row_header_select_all");
+            let response_id = ui.scope_id().with("selection_row_header_select_all");
             let toggled = ui
                 .scope_builder(egui::UiBuilder::new().max_rect(header_rect), |ui| {
                     ui.with_layout(
@@ -3069,7 +3068,7 @@ impl EguiGrid {
                     <Response as Clone>::clone(&text_edit.response).labelled_by(labelled_by);
                 response.widget_info(|| {
                     WidgetInfo::labeled(
-                        WidgetType::TextEdit,
+                        Role::TextInput,
                         ui.is_enabled(),
                         &options.labels.filter_column,
                     )
@@ -3269,7 +3268,7 @@ impl EguiGrid {
             let tri_response = icon_button(ui, &expand_icon, theme, theme.cell_color, false);
             tri_response.widget_info(|| {
                 WidgetInfo::labeled(
-                    WidgetType::Button,
+                    Role::Button,
                     ui.is_enabled(),
                     grid_group_disclosure_label(group.collapsed, &options.labels),
                 )
@@ -3457,7 +3456,7 @@ impl EguiGrid {
         if !is_editing {
             let response = ui.interact(
                 rect,
-                ui.id().with(("row_cell", row_index, col_index)),
+                ui.scope_id().with(("row_cell", row_index, col_index)),
                 // Drag-sense enables drag-paint multi-row selection.
                 egui::Sense::click_and_drag(),
             );
@@ -3540,7 +3539,7 @@ impl EguiGrid {
                     grid_expand_toggle_label_for_row(&row_item.row, &options.labels)
                 };
                 response.widget_info(|| {
-                    WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), toggle_label.clone())
+                    WidgetInfo::labeled(Role::Button, ui.is_enabled(), toggle_label.clone())
                 });
             }
 
@@ -3729,7 +3728,7 @@ impl EguiGrid {
                     // still opens with a sane initial value.
                     let mut date =
                         jiff::civil::Date::strptime("%Y-%m-%d", session.editing_value.trim())
-                            .unwrap_or_else(|_| jiff::Zoned::now().date());
+                            .unwrap_or_else(|_| jiff::ZonedDateTime::now().date());
                     let picker = egui_extras::DatePickerButton::new(&mut date)
                         .id_salt("ui_grid_egui_cell_editor_date")
                         .show_icon(true);
@@ -3963,7 +3962,7 @@ impl EguiGrid {
                     egui::Label::new(egui::RichText::new(text).color(color))
                         .sense(egui::Sense::click()),
                 );
-                response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
+                response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
                 response.on_hover_text(label)
             };
 
@@ -4004,9 +4003,8 @@ impl EguiGrid {
             }
 
             let page_response = ui.label(egui::RichText::new(&page_label).color(theme.cell_color));
-            page_response.widget_info(|| {
-                WidgetInfo::labeled(WidgetType::Label, ui.is_enabled(), &page_label)
-            });
+            page_response
+                .widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &page_label));
 
             if btn(
                 ui,
@@ -4057,7 +4055,7 @@ impl EguiGrid {
             } else {
                 options.pagination_page_sizes.clone()
             };
-            let page_size_response = egui::ComboBox::from_id_salt(ui.id().with("page_size"))
+            let page_size_response = egui::ComboBox::from_id_salt(ui.scope_id().with("page_size"))
                 .selected_text(
                     egui::RichText::new(self.page_size.to_string()).color(theme.cell_color),
                 )
@@ -4077,9 +4075,8 @@ impl EguiGrid {
             ui.separator();
             let range_response =
                 ui.label(egui::RichText::new(&range_label).color(theme.muted_color));
-            range_response.widget_info(|| {
-                WidgetInfo::labeled(WidgetType::Label, ui.is_enabled(), &range_label)
-            });
+            range_response
+                .widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &range_label));
         });
     }
 }
